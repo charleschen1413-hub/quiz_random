@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>注音聯想搶答機</title>
+    <style>
+        :root {
+            --main-text-size: 5rem;
+            --glow-color: white;
+            --text-color: #ff00de;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            background-color: #607d8b; /* 灰藍色背景 */
+            font-family: "Microsoft JhengHei", "Heiti TC", sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        /* 遊戲主容器 */
+        .game-container {
+            text-align: center;
+            width: 90%;
+            max-width: 1200px;
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* 題目顯示區域 */
+        .question-box {
+            display: none; /* 初始隱藏 */
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+            animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .category {
+            font-size: calc(var(--main-text-size) * 0.6);
+            font-weight: bold;
+            line-height: 1.2;
+            transition: color 0.3s ease;
+        }
+
+        .bopomofo {
+            font-size: calc(var(--main-text-size) * 1.5);
+            font-weight: 900;
+            line-height: 1;
+            transition: color 0.3s ease;
+        }
+
+        /* 文字光暈與顏色通用類別 */
+        .glow-text {
+            color: var(--text-color);
+            text-shadow: 
+                0 0 10px #fff,
+                0 0 20px #fff,
+                0 0 40px var(--text-color),
+                0 0 80px var(--text-color);
+        }
+
+        /* 控制面板 */
+        .controls {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 15px 30px;
+            border-radius: 50px;
+            display: flex;
+            gap: 20px;
+            align-items: center;
+            margin-bottom: 30px;
+            backdrop-filter: blur(5px);
+            z-index: 10;
+        }
+
+        button {
+            padding: 15px 30px;
+            font-size: 1.5rem;
+            border: none;
+            border-radius: 30px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: transform 0.1s, box-shadow 0.2s;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+
+        button:active {
+            transform: scale(0.95);
+        }
+
+        #start-btn {
+            background-color: #4CAF50;
+            color: white;
+        }
+
+        #next-btn {
+            background-color: #2196F3;
+            color: white;
+            display: none;
+        }
+
+        /* 字體大小調整拉桿 */
+        .slider-container {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: white;
+            font-size: 1rem;
+        }
+
+        input[type=range] {
+            width: 150px;
+            cursor: pointer;
+        }
+
+        @keyframes popIn {
+            from { opacity: 0; transform: scale(0.5); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        /* 手機版適配 */
+        @media (max-width: 600px) {
+            :root {
+                --main-text-size: 3rem;
+            }
+            .controls {
+                flex-direction: column;
+                border-radius: 20px;
+                width: 80%;
+            }
+            input[type=range] {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-container">
+        <h1 id="welcome-text" class="glow-text" style="--text-color: #FFD700;">準備好了嗎？</h1>
+
+        <div id="question-area" class="question-box">
+            <div id="display-topic" class="category glow-text">題目類別</div>
+            <div id="display-zhuyin" class="bopomofo glow-text">ㄅ</div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button id="start-btn" onclick="startGame()">比賽開始</button>
+        <button id="next-btn" onclick="nextQuestion()">下一題</button>
+        
+        <div class="slider-container">
+            <span>Aa</span>
+            <input type="range" id="size-slider" min="2" max="10" step="0.5" value="5" oninput="updateFontSize(this.value)">
+            <span style="font-size: 1.5em;">Aa</span>
+        </div>
+    </div>
+
+    <script>
+        // 資料來源 
+        const zhuyinList = [
+            'ㄅ','ㄆ','ㄇ','ㄈ','ㄉ','ㄊ','ㄋ','ㄌ','ㄍ','ㄎ','ㄏ',
+            'ㄐ','ㄑ','ㄒ','ㄓ','ㄔ','ㄕ','ㄖ','ㄗ','ㄘ','厶',
+            'ㄧ','ㄨ','ㄩ'
+        ];
+
+        // 資料來源 
+        const topicList = [
+            '親屬稱謂','甜的食物','需要用到嘴巴的事情','汽車廠牌','髒了可以水洗的東西',
+            '烘焙坊會賣的東西','有吸力的東西','神佛名稱','日本食物','西遊記人物',
+            '遊樂設施','補習班名稱','夜市小吃','魚類','零食類','職業','三角形的物品',
+            '蔬菜','交通工具','廁所內的物品','化妝品/或是化妝品牌','歌名','台灣歌手',
+            '圓形的東西','水果','方形的東西','可溶於水的東西','黑色的東西','新竹/竹北的路名',
+            '鹹的食物','人體器官或部位','廚房物品','住在水裡的','打到頭會痛的東西','國家名稱',
+            '星球 名稱','成雙成對的','甜的食物','諾貝爾獎得主','外國藝人','醫院看得到的',
+            '在空中飛的','要去掉外殼/皮的食物','四隻腳的動物','包含數字的成語','談戀愛會用的東西',
+            '學校會用的東西','偶像藝人','教室物品','國中國小科目','爬蟲類','昆蟲名稱',
+            '田徑運動項目','木柵動物園 動物','各地土產名產','台灣風景區','樹木名稱',
+            '大學學系名','韓國藝人','大陸藝人','周杰倫的歌','張惠妹的歌','電影名稱',
+            '恐怖片名','NETFLIX劇名','有續集的電影','工具名','起床後會做的事情',
+            '動漫人物','卡通人物','童話故事名','哺乳動物','天氣現象','藥品名稱',
+            '醫院的分科','過年會做的事','需要充電的東西','電器名','餐桌上的東西',
+            '漫威人物','吉卜力人物(宮崎駿)'
+        ];
+
+        // 產生隨機亮色系顏色的函數 (用於彩色光暈)
+        function getRandomBrightColor() {
+            const hue = Math.floor(Math.random() * 360);
+            return `hsl(${hue}, 100%, 65%)`;
+        }
+
+        // 開始遊戲
+        function startGame() {
+            document.getElementById('welcome-text').style.display = 'none';
+            document.getElementById('question-area').style.display = 'flex';
+            document.getElementById('start-btn').style.display = 'none';
+            document.getElementById('next-btn').style.display = 'block';
+            nextQuestion();
+        }
+
+        // 下一題
+        function nextQuestion() {
+            // 隨機選取
+            const randomZhuyin = zhuyinList[Math.floor(Math.random() * zhuyinList.length)];
+            const randomTopic = topicList[Math.floor(Math.random() * topicList.length)];
+
+            // 更新內容
+            const topicEl = document.getElementById('display-topic');
+            const zhuyinEl = document.getElementById('display-zhuyin');
+            
+            topicEl.textContent = randomTopic;
+            zhuyinEl.textContent = randomZhuyin;
+
+            // 產生隨機顏色並套用
+            const newColor = getRandomBrightColor();
+            
+            // 重新觸發動畫 (小技巧：移除 class 再加回來)
+            const box = document.getElementById('question-area');
+            box.style.animation = 'none';
+            box.offsetHeight; /* trigger reflow */
+            box.style.animation = 'popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275)';
+
+            // 設定 CSS 變數以改變顏色
+            document.documentElement.style.setProperty('--text-color', newColor);
+        }
+
+        // 調整字體大小
+        function updateFontSize(val) {
+            document.documentElement.style.setProperty('--main-text-size', val + 'rem');
+        }
+    </script>
+</body>
+</html>
